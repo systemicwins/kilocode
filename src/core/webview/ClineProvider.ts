@@ -1272,12 +1272,29 @@ ${prompt}
 
 		this.emit(RooCodeEventName.ModeChanged, newMode)
 
-		// Load the saved API config for the new mode if it exists.
-		const savedConfigId = await this.providerSettingsManager.getModeConfigId(newMode)
-		const listApiConfig = await this.providerSettingsManager.listConfig()
+		// Check for mode-to-model mapping first
+		const mappedModel = await this.providerSettingsManager.getModelForMode(newMode, this.customModesManager)
+		
+		if (mappedModel) {
+			// If there's a mapped model, try to find and activate a config with that model
+			const listApiConfig = await this.providerSettingsManager.listConfig()
+			await this.updateGlobalState("listApiConfigMeta", listApiConfig)
+			
+			// Find a config that uses the mapped model
+			const matchingProfile = listApiConfig.find((profile) => profile.modelId === mappedModel)
+			
+			if (matchingProfile?.name) {
+				this.log(`[handleModeSwitch] Activating profile "${matchingProfile.name}" for mode "${newMode}" based on model mapping to "${mappedModel}"`)
+				await this.activateProviderProfile({ name: matchingProfile.name })
+				await this.postStateToWebview()
+				return
+			} else {
+				this.log(`[handleModeSwitch] No profile found for mapped model "${mappedModel}" for mode "${newMode}"`)
+			}
+		}
 
-		// Update listApiConfigMeta first to ensure UI has latest data.
-		await this.updateGlobalState("listApiConfigMeta", listApiConfig)
+		// Fall back to existing modeApiConfigs if no direct mapping found
+		const savedConfigId = await this.providerSettingsManager.getModeConfigId(newMode)
 
 		// If this mode has a saved config, use it.
 		if (savedConfigId) {
@@ -2729,7 +2746,7 @@ ${prompt}
 			}
 		}
 
-		const {
+		let {
 			apiConfiguration,
 			organizationAllowList,
 			diffEnabled: enableDiff,
@@ -2738,7 +2755,29 @@ ${prompt}
 			experiments,
 			cloudUserInfo,
 			remoteControlEnabled,
+			mode,
 		} = await this.getState()
+
+		// Check for mode-to-model mapping for the current mode
+		const currentMode = mode ?? defaultModeSlug
+		const mappedModel = await this.providerSettingsManager.getModelForMode(
+			{ slug: currentMode },
+			this.customModesManager
+		)
+		
+		if (mappedModel) {
+			// If there's a mapped model, try to find and update the API configuration
+			const listApiConfig = await this.providerSettingsManager.listConfig()
+			const matchingProfile = listApiConfig.find((profile) => profile.modelId === mappedModel)
+			
+			if (matchingProfile?.name) {
+				this.log(`[createTask] Using profile "${matchingProfile.name}" for mode "${currentMode}" based on model mapping to "${mappedModel}"`)
+				const profile = await this.providerSettingsManager.getProfile({ name: matchingProfile.name })
+				apiConfiguration = { ...apiConfiguration, ...profile }
+			} else {
+				this.log(`[createTask] No profile found for mapped model "${mappedModel}" for mode "${currentMode}"`)
+			}
+		}
 
 		if (!ProfileValidator.isProfileAllowed(apiConfiguration, organizationAllowList)) {
 			throw new OrganizationAllowListViolationError(t("common:errors.violated_organization_allowlist"))

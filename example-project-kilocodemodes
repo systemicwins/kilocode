@@ -1,0 +1,33 @@
+# Example project-level .kilocodemodes file
+# This file demonstrates mode-to-model mapping functionality
+# This file takes precedence over ~/.kilocode/kilocodemodes and system-wide settings
+
+# Custom modes configuration
+customModes:
+  - slug: "code-review"
+    name: "Code Review"
+    role: "You are an expert code reviewer focused on finding bugs, security issues, and performance problems."
+    groups: ["read", "write", "browser"]
+    
+  - slug: "documentation"
+    name: "Documentation Writer"
+    role: "You are a technical writer specializing in creating clear, comprehensive documentation."
+    groups: ["read", "write"]
+
+# Mode-to-model mapping
+modes:
+  # Use a powerful model for code review
+  code-review:
+    model: "anthropic/claude-3-5-sonnet-20241022"
+    
+  # Use a fast model for documentation
+  documentation:
+    model: "openai/gpt-4o-mini"
+    
+  # Use a specialized model for planning
+  plan:
+    model: "anthropic/claude-3-5-sonnet-20241022"
+    
+  # Use a different model for debugging
+  debug:
+    model: "openai/gpt-4o"

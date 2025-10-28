@@ -17,6 +17,7 @@ import { TelemetryService } from "@roo-code/telemetry"
 
 import { Mode, modes } from "../../shared/modes"
 import { migrateMorphApiKey } from "./kilocode/migrateMorphApiKey"
+import type { ModeModelMapping } from "./CustomModesManager"
 
 // Type-safe model migrations mapping
 type ModelMigrations = {
@@ -818,6 +819,37 @@ export class ProviderSettingsManager {
 			})
 		} catch (error) {
 			throw new Error(`Failed to sync cloud profiles: ${error}`)
+		}
+	
+		/**
+		 * Get the model for a specific mode from mode-to-model mappings
+		 * This integrates with CustomModesManager to provide model selection based on mode
+		 * @param mode - The mode to get the model for
+		 * @param customModesManager - The CustomModesManager instance to load mappings from
+		 * @returns Promise resolving to the model name or undefined
+		 */
+		public async getModelForMode(mode: { slug: string }, customModesManager: { getModeModelMappings: (cwd?: string) => Promise<ModeModelMapping> }): Promise<string | undefined> {
+			try {
+				// First check if there's a direct mode-to-model mapping
+				const modeModelMappings = await customModesManager.getModeModelMappings()
+				const mappedModel = modeModelMappings[mode.slug]?.model
+				
+				if (mappedModel) {
+					return mappedModel
+				}
+	
+				// Fall back to existing modeApiConfigs if no direct mapping found
+				const modeConfigId = await this.getModeConfigId(mode.slug as Mode)
+				if (modeConfigId) {
+					const profile = await this.getProfile({ name: modeConfigId })
+					return profile.apiModelId
+				}
+	
+				return undefined
+			} catch (error) {
+				console.error(`[ProviderSettingsManager] Failed to get model for mode ${mode.slug}:`, error)
+				return undefined
+			}
 		}
 	}
 }

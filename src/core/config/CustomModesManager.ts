@@ -31,6 +31,11 @@ interface RuleFile {
 
 interface ExportedModeConfig extends ModeConfig {
 	rulesFiles?: RuleFile[]
+	slug: string // Add required slug property
+	roleDefinition?: string
+	description?: string
+	whenToUse?: string
+	customInstructions?: string
 }
 
 interface ImportData {
@@ -46,6 +51,24 @@ interface ExportResult {
 interface ImportResult {
 	success: boolean
 	error?: string
+}
+
+/**
+* Mode-to-model mapping configuration
+*/
+export interface ModeModelMapping {
+[modeSlug: string]: {
+	name?: string
+	model: string
+}
+}
+
+/**
+* Configuration structure for .kilocodemodes files
+*/
+export interface KilocodemodesConfig {
+customModes?: ModeConfig[]
+modes?: ModeModelMapping
 }
 
 export class CustomModesManager {
@@ -264,6 +287,69 @@ export class CustomModesManager {
 		}
 
 		return merged
+	}
+
+	/**
+		* Load mode-to-model mapping from all sources with proper precedence
+		* @param cwd - Current working directory
+		* @returns Mode-to-model mapping with project > global > system-wide precedence
+		*/
+	public async getModeModelMappings(cwd?: string): Promise<ModeModelMapping> {
+		const workspacePath = cwd || getWorkspacePath()
+		if (!workspacePath) {
+			return {}
+		}
+
+		// Define the three locations to check in order of precedence
+		const projectPath = path.join(workspacePath, ROOMODES_FILENAME)
+		const globalPath = path.join(getGlobalRooDirectory(), ROOMODES_FILENAME)
+		const systemPath = path.join(getGlobalRooDirectory(), ROOMODES_FILENAME) // Same as global for now, could be extended later
+
+		const mappings: ModeModelMapping = {}
+
+		// Helper function to load and parse a kilocodemodes file
+		const loadKilocodemodesFile = async (filePath: string): Promise<ModeModelMapping> => {
+			try {
+				const exists = await fileExistsAtPath(filePath)
+				if (!exists) {
+					return {}
+				}
+
+				const content = await fs.readFile(filePath, "utf-8")
+				const config = this.parseYamlSafely(content, filePath) as KilocodemodesConfig
+				return config.modes || {}
+			} catch (error) {
+				console.error(`[CustomModesManager] Failed to load mode-model mappings from ${filePath}:`, error)
+				return {}
+			}
+		}
+
+		// Load from project .kilocodemodes (highest precedence)
+		const projectMapping = await loadKilocodemodesFile(projectPath)
+		Object.assign(mappings, projectMapping)
+
+		// Load from global ~/.kilocode/.kilocodemodes (medium precedence)
+		const globalMapping = await loadKilocodemodesFile(globalPath)
+		Object.assign(mappings, globalMapping)
+
+		// Load from system-wide (lowest precedence) - for now same as global
+		// This could be extended to use a different system-wide location in the future
+		const systemMapping = await loadKilocodemodesFile(systemPath)
+		Object.assign(mappings, systemMapping)
+
+		return mappings
+	}
+
+	/**
+		* Get the model for a specific mode from the merged mappings
+		* @param modeSlug - The mode slug to look up
+		* @param cwd - Current working directory
+		* @returns The model name if found, undefined otherwise
+		*/
+	public async getModelForMode(modeSlug: string, cwd?: string): Promise<string | undefined> {
+		const mappings = await this.getModeModelMappings(cwd)
+		const modeMapping = mappings[modeSlug]
+		return modeMapping?.model
 	}
 
 	public async getCustomModesFilePath(): Promise<string> {

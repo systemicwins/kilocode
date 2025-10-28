@@ -1,0 +1,21 @@
+# Example user-level ~/.kilocode/kilocodemodes file
+# This file provides default mode-to-model mappings for all projects
+# This file takes precedence over system-wide settings but is overridden by project-level .kilocodemodes
+
+# Mode-to-model mapping for user's default preferences
+modes:
+  # Use a balanced model for general coding
+  code:
+    model: "anthropic/claude-3-5-sonnet-20241022"
+    
+  # Use a faster model for quick tasks
+  ask:
+    model: "openai/gpt-4o-mini"
+    
+  # Use a planning-focused model for architecture
+  architect:
+    model: "anthropic/claude-3-5-sonnet-20241022"
+    
+  # Default fallback model for unmapped modes
+  default:
+    model: "openai/gpt-4o"
